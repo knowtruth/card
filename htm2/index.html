@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Happy · 曲詞</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background: #0b0a14 url("cave.avif") center / cover no-repeat fixed;
+    color: #fff;
+    overflow: hidden;
+  }
+  /* readability scrim over the background photo */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 12%, transparent 35%, rgba(5, 4, 12, .55) 100%),
+      linear-gradient(to bottom, rgba(5, 4, 12, .40), rgba(5, 4, 12, .12) 28%, rgba(5, 4, 12, .12) 72%, rgba(5, 4, 12, .62));
+    pointer-events: none;
+  }
+  /* black veil: returns to black across the loop point so the
+     restart is seamless; lyrics (painted above) stay visible */
+  #fade {
+    position: fixed; inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+  }
+
+  /* ── lyric stage ─────────────────────────────────────────── */
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  #viewport {
+    height: 70vh;
+    width: min(94vw, 62rem);
+    overflow: hidden;
+    position: relative;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+            mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  }
+  #track {
+    position: absolute; left: 0; right: 0; top: 0;
+    will-change: transform;
+  }
+  .line {
+    position: relative;
+    padding: .55em 1em .75em;
+    text-align: center;
+    font-weight: 800;
+    font-size: clamp(1.5rem, 3.8vw, 2.8rem);
+    line-height: 1.4;
+    color: rgba(255, 255, 255, .38);
+    text-shadow: 0 2px 18px rgba(0, 0, 0, .7);
+    cursor: pointer;
+    transition: color .4s, font-size .4s, text-shadow .4s;
+  }
+  .line:hover { color: rgba(255, 255, 255, .7); }
+  .line.active {
+    color: #fff;
+    font-size: clamp(1.85rem, 4.6vw, 3.4rem);
+    text-shadow: 0 0 26px rgba(255, 190, 90, .35), 0 2px 18px rgba(0, 0, 0, .85);
+  }
+  /* per-line progress: fills while the line is being sung */
+  .line::after {
+    content: "";
+    position: absolute; left: 50%; bottom: .18em;
+    width: min(9em, 40%); height: 3px;
+    transform: translateX(-50%) scaleX(var(--p, 0));
+    transform-origin: left center;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #ffb45e, #ffd68c);
+    opacity: 0;
+    transition: opacity .4s;
+  }
+  .line.active::after { opacity: .9; }
+
+  .title {
+    padding: 1.2em 1em .6em;
+    text-align: center;
+    font-weight: 700;
+    font-size: clamp(.85rem, 1.5vw, 1.1rem);
+    letter-spacing: .4em;
+    text-indent: .4em;
+    color: rgba(255, 214, 140, .55);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, .7);
+    transition: opacity 1.2s;
+  }
+  .title.gone { opacity: 0; }
+
+  /* ── controls ────────────────────────────────────────────── */
+  #bar {
+    position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: .6rem;
+    width: min(94vw, 46rem);
+    padding: .55rem .8rem;
+    border-radius: 999px;
+    background: rgba(12, 10, 22, .55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, .12);
+  }
+  #bar button {
+    flex: none;
+    width: 2.4rem; height: 2.4rem;
+    border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, .12);
+    color: #fff; font-size: 1rem;
+    cursor: pointer;
+    transition: background .2s;
+  }
+  #bar button:hover { background: rgba(255, 255, 255, .24); }
+  #seek { flex: 1; accent-color: #ffb45e; cursor: pointer; }
+  #time {
+    flex: none;
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, .75);
+  }
+
+  #soundBtn {
+    position: fixed; top: max(1rem, env(safe-area-inset-top)); right: 1rem;
+    padding: .6rem 1.1rem;
+    border: 1px solid rgba(255, 255, 255, .25);
+    border-radius: 999px;
+    background: rgba(12, 10, 22, .6);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #ffd68c; font-weight: 700; font-size: .95rem;
+    cursor: pointer;
+  }
+  #overlay {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    background: rgba(5, 4, 12, .55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  #overlay button {
+    padding: 1.1rem 2.4rem;
+    border: 0; border-radius: 999px;
+    background: #ffb45e; color: #241505;
+    font-size: 1.25rem; font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 8px 40px rgba(255, 180, 94, .35);
+  }
+  [hidden] { display: none !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .line, .title { transition: none; }
+  }
+  @media (max-width: 560px) {
+    #time { display: none; }
+    #viewport { height: 62vh; }
+  }
+</style>
+</head>
+<body>
+
+<!-- happy.webm is audio-only; kept off-screen but rendered so
+     playback is never throttled or paused by display:none -->
+<video id="song" src="happy.webm" loop preload="auto" playsinline
+       aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;"></video>
+
+<div id="fade"></div>
+
+<div id="stage">
+  <div id="viewport"><div id="track"></div></div>
+</div>
+
+<footer id="bar">
+  <button id="playBtn" title="播放 / 暫停 (Space)" aria-label="播放或暫停">▶</button>
+  <button id="muteBtn" title="靜音 (M)" aria-label="靜音">🔇</button>
+  <button id="restartBtn" title="重新開始 (R)" aria-label="重新開始">↺</button>
+  <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="播放進度">
+  <span id="time">0:00 / 0:00</span>
+</footer>
+
+<button id="soundBtn" hidden>🔊 開啟聲音</button>
+
+<div id="overlay" hidden><button id="overlayBtn">▶ 播放</button></div>
+
+<script>
+"use strict";
+
+// 歌詞逐句取自 曲詞8.txt；時間軸取自 timelyric.txt，
+// 同一時間段內的多句按字數比例拆分
+const LYRICS = [
+  { t: "happy · 曲詞" },
+  { l: "人生七十，轉眼空；",   s: 10.0,  e: 12.3 },
+  { l: "忙了一世，何為終？",   s: 14.7,  e: 17.0 },
+  { l: "聖誕燭光，不留痕；",   s: 18.7,  e: 22.5 },
+  { l: "世界真為我獨存？",     s: 22.5,  e: 26.2 },
+  { l: "一代養育，一代恩；",   s: 28.2,  e: 30.6 },
+  { l: "始祖又向誰，謝恩？",   s: 30.6,  e: 33.0 },
+  { l: "聖誕如何定義？",       s: 34.9,  e: 36.8 },
+  { l: "遠在天邊，人怨天？",   s: 36.8,  e: 39.0 },
+  { l: "還是已在，叩心門？",   s: 39.4,  e: 42.1 },
+  { l: "想告訴我，為什麼：",   s: 42.1,  e: 44.8 },
+  { l: "為什麼而活，",         s: 44.8,  e: 46.7 },
+  { l: "為什麼而愛，",         s: 46.7,  e: 48.6 },
+  { l: "為什麼有意義，",       s: 48.6,  e: 50.9 },
+  { l: "讓我不再空忙？",       s: 50.9,  e: 52.4 },
+  { l: "神若遙不可及，也罷；", s: 54.6,  e: 57.4 },
+  { l: "道成肉身，兩千年；",   s: 59.4,  e: 61.8 },
+  { l: "馬槽十架，血與淚；",   s: 63.5,  e: 66.7 },
+  { l: "我還能糊塗，到幾時？", s: 68.6,  e: 71.0 },
+  { l: "年年過節，人茫茫；",   s: 73.0,  e: 75.4 },
+  { l: "蒼天有眼？末世望；",   s: 75.4,  e: 77.8 },
+  { l: "上面要的，我有嗎？",   s: 79.0,  e: 83.2 },
+  { l: "聖誕如何定義？",       s: 84.3,  e: 86.2 },
+  { l: "遠在天邊，人怨天？",   s: 86.2,  e: 88.5 },
+  { l: "還是已在，叩心門？",   s: 88.8,  e: 91.3 },
+  { l: "想告訴我，為什麼：",   s: 91.3,  e: 93.8 },
+  { l: "為什麼而活，",         s: 93.8,  e: 95.6 },
+  { l: "為什麼而愛，",         s: 95.6,  e: 97.4 },
+  { l: "為什麼有意義，",       s: 97.4,  e: 99.6 },
+  { l: "讓我不再空忙。",       s: 100.2, e: 105.5 },
+];
+
+const LINES = LYRICS.filter(it => "l" in it);
+const STARTS = LINES.map(it => it.s);
+
+const video      = document.getElementById("song");
+const fadeEl     = document.getElementById("fade");
+const track      = document.getElementById("track");
+const viewport   = document.getElementById("viewport");
+const playBtn    = document.getElementById("playBtn");
+const muteBtn    = document.getElementById("muteBtn");
+const restartBtn = document.getElementById("restartBtn");
+const seek       = document.getElementById("seek");
+const timeEl     = document.getElementById("time");
+const soundBtn   = document.getElementById("soundBtn");
+const overlay    = document.getElementById("overlay");
+const overlayBtn = document.getElementById("overlayBtn");
+
+// ── build lyric track ────────────────────────────────────────
+let titleEl = null;
+const items = LYRICS.map((item) => {
+  const el = document.createElement("div");
+  if (!("l" in item)) {
+    el.className = "title";
+    el.textContent = item.t;
+    titleEl = el;
+  } else {
+    el.className = "line";
+    el.textContent = item.l;
+    el.addEventListener("click", () => { video.currentTime = item.s; });
+  }
+  track.appendChild(el);
+  return el;
+});
+const lineEls = items.filter(el => el.classList.contains("line"));
+
+let duration = 0;
+let activeLine = -1;      // index into LINES
+let scrollY = 0;          // current track offset (px)
+let prevTime = 0;
+let seeking = false;
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function fmt(s) {
+  if (!isFinite(s)) return "0:00";
+  s = Math.max(0, Math.round(s));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function lineAt(t) {
+  let k = -1;
+  for (let i = 0; i < STARTS.length; i++) if (t >= STARTS[i]) k = i;
+  return k;
+}
+
+// black veil over playback time: starts fully black and fades in
+// across the intro (done just before the first lyric), stays clear
+// through the song, then returns to black across the loop point
+// for a seamless restart
+function fadeOpacity(t) {
+  if (!duration) return 1;
+  const D = duration;
+  const i0 = 0.5, i1 = Math.max(2, LINES[0].s - 1.5);   // intro fade-in window
+  const f0 = 0.96 * D, f1 = 0.995 * D;
+  const smooth = (x) => x * x * (3 - 2 * x);
+  if (t < i1) return 1 - smooth(Math.min(1, Math.max(0, (t - i0) / (i1 - i0))));
+  if (t <= f0) return 0;
+  return smooth(Math.min(1, (t - f0) / (f1 - f0)));
+}
+
+function setActive(k) {
+  if (k === activeLine) return;
+  if (activeLine >= 0) lineEls[activeLine].classList.remove("active");
+  activeLine = k;
+  if (k >= 0) lineEls[k].classList.add("active");
+}
+
+// smooth exponential follow toward the centered active line
+function updateScroll(dt) {
+  if (!duration) return;
+  const k = activeLine;
+  let target = 0;
+  if (k >= 0) {
+    const el = lineEls[k];
+    target = viewport.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2);
+  }
+  if (reducedMotion) { scrollY = target; }
+  else {
+    const a = 1 - Math.exp(-dt * 6);
+    scrollY += (target - scrollY) * a;
+  }
+  track.style.transform = "translateY(" + scrollY.toFixed(2) + "px)";
+}
+
+let lastTs = 0;
+function tick(ts) {
+  const dt = lastTs ? Math.min(.1, (ts - lastTs) / 1000) : 0;
+  lastTs = ts;
+  const t = video.currentTime;
+
+  fadeEl.style.opacity = fadeOpacity(t);
+
+  if (duration) {
+    // loop wrap: snap the track so the scroll doesn't rewind visibly
+    const wrapped = t < prevTime;
+    setActive(lineAt(t));
+    if (wrapped) {
+      const k = activeLine;
+      scrollY = k >= 0
+        ? viewport.clientHeight / 2 - (lineEls[k].offsetTop + lineEls[k].offsetHeight / 2)
+        : 0;
+    }
+    updateScroll(dt);
+
+    // per-line progress fill (drives the ::after bar via --p)
+    if (activeLine >= 0) {
+      const it = LINES[activeLine];
+      const p = Math.min(1, Math.max(0, (t - it.s) / Math.max(.001, it.e - it.s)));
+      lineEls[activeLine].style.setProperty("--p", p.toFixed(3));
+    }
+
+    if (!seeking) seek.value = Math.round((t / duration) * 1000);
+    timeEl.textContent = fmt(t) + " / " + fmt(duration);
+
+    // fade the title away once the song is under way
+    if (titleEl && t > 6) titleEl.classList.add("gone");
+  }
+  prevTime = t;
+  requestAnimationFrame(tick);
+}
+
+video.addEventListener("loadedmetadata", () => { duration = video.duration; });
+video.addEventListener("durationchange", () => { duration = video.duration; });
+
+// ── playback controls ────────────────────────────────────────
+function setPlayIcon() { playBtn.textContent = video.paused ? "▶" : "⏸"; }
+function setMuteIcon() { muteBtn.textContent = video.muted ? "🔇" : "🔊"; }
+
+function togglePlay() {
+  if (video.paused) video.play().catch(showOverlay);
+  else video.pause();
+}
+
+function showOverlay() { overlay.hidden = false; }
+
+overlayBtn.addEventListener("click", () => {
+  overlay.hidden = true;
+  video.play().catch(() => {}).finally(() => { soundBtn.hidden = !video.muted; });
+});
+
+playBtn.addEventListener("click", togglePlay);
+muteBtn.addEventListener("click", () => {
+  video.muted = !video.muted;
+  setMuteIcon();
+  if (!video.muted) soundBtn.hidden = true;
+});
+restartBtn.addEventListener("click", () => { video.currentTime = 0; });
+
+seek.addEventListener("pointerdown", () => { seeking = true; });
+seek.addEventListener("pointerup",   () => { seeking = false; });
+seek.addEventListener("input", () => {
+  if (duration) video.currentTime = (seek.value / 1000) * duration;
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "m" || e.key === "M") { video.muted = !video.muted; setMuteIcon(); }
+  else if (e.key === "r" || e.key === "R") { video.currentTime = 0; }
+  else if (e.key === "ArrowRight") { video.currentTime = Math.min(duration, video.currentTime + 5); }
+  else if (e.key === "ArrowLeft")  { video.currentTime = Math.max(0, video.currentTime - 5); }
+});
+
+// ── autoplay with sound-preference fallback ──────────────────
+setMuteIcon();
+setPlayIcon();
+video.addEventListener("play", setPlayIcon);
+video.addEventListener("pause", setPlayIcon);
+
+// try autoplay with sound; if the browser's autoplay policy blocks it,
+// start muted so motion and lyrics run, then restore sound on the first
+// gesture anywhere; if even muted autoplay is blocked, show the start overlay
+video.muted = false;
+video.play().catch(() => {
+  video.muted = true;
+  setMuteIcon();
+  video.play().then(() => {
+    soundBtn.hidden = false;
+  }).catch(showOverlay);
+});
+
+// the webm may not be ready when play() is first called: retry once
+video.addEventListener("loadeddata", () => {
+  if (video.paused) video.play().catch(() => {});
+});
+video.addEventListener("play", () => {
+  if (!video.muted) soundBtn.hidden = true;
+});
+
+// first user gesture anywhere: unmute and (re)start with sound
+const restoreSound = () => {
+  if (video.muted) {
+    video.muted = false;
+    setMuteIcon();
+    soundBtn.hidden = true;
+  }
+  overlay.hidden = true;
+  if (video.paused) video.play().catch(() => {});
+  removeEventListener("pointerdown", restoreSound, true);
+  removeEventListener("keydown", restoreSound, true);
+  removeEventListener("touchstart", restoreSound, true);
+};
+addEventListener("pointerdown", restoreSound, true);
+addEventListener("keydown", restoreSound, true);
+addEventListener("touchstart", restoreSound, true, { passive: true });
+
+soundBtn.addEventListener("click", () => {
+  video.muted = false;
+  setMuteIcon();
+  soundBtn.hidden = true;
+});
+
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
