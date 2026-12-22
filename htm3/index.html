@@ -61,8 +61,11 @@
     padding: .55em 1em .75em;
     text-align: center;
     font-weight: 800;
-    font-size: clamp(1.9rem, 5.4vw, 3.4rem);
+    /* cap by height as well as width so short landscape screens get a
+       smaller font and long lines stay on one line instead of orphaning */
+    font-size: clamp(1.9rem, min(5.4vw, 8vh), 3.4rem);
     line-height: 1.4;
+    text-wrap: balance;
     color: rgba(255, 255, 255, .38);
     text-shadow: 0 2px 18px rgba(0, 0, 0, .7);
     cursor: pointer;
@@ -71,7 +74,7 @@
   .line:hover { color: rgba(255, 255, 255, .7); }
   .line.active {
     color: #fff;
-    font-size: clamp(2.4rem, 6.8vw, 4.2rem);
+    font-size: clamp(2.4rem, min(6.8vw, 10vh), 4.2rem);
     text-shadow: 0 0 26px rgba(255, 190, 90, .35), 0 2px 18px rgba(0, 0, 0, .85);
   }
   /* per-line progress: fills while the line is being sung */
@@ -205,7 +208,7 @@
   /* short landscape screens (phones on their side): give lyrics more room */
   @media (max-height: 480px) and (orientation: landscape) {
     #viewport { height: 84vh; height: 84dvh; }
-    .line { padding: .35em 1em .5em; }
+    .line { padding: .35em .5em .5em; }
   }
 </style>
 </head>
