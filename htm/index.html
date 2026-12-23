@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>聖誕意義 · 曲詞四</title>
+<title>為什麼-聖誕</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
@@ -23,12 +23,12 @@
       linear-gradient(to bottom, rgba(5, 4, 12, .40), rgba(5, 4, 12, .12) 28%, rgba(5, 4, 12, .12) 72%, rgba(5, 4, 12, .62));
     pointer-events: none;
   }
-  /* black veil: hides the photo until the song nears its end, then returns
-     to black across the loop point; lyrics (below in paint order) stay visible */
+  /* black veil: returns to black across the loop point so the
+     restart is seamless; lyrics (painted above) stay visible */
   #fade {
     position: fixed; inset: 0;
     background: #000;
-    opacity: 1;
+    opacity: 0;
     pointer-events: none;
     will-change: opacity;
   }
@@ -45,17 +45,16 @@
   }
   #track {
     position: absolute; left: 0; right: 0; top: 0;
-    transition: transform .65s cubic-bezier(.22, .61, .24, 1);
     will-change: transform;
   }
-  #track.nosnap { transition: none; }
   .line {
-    padding: .5em 1em;
+    position: relative;
+    padding: .55em 1em .75em;
     text-align: center;
     font-weight: 800;
-    font-size: clamp(1.35rem, 3.4vw, 2.5rem);
-    line-height: 1.35;
-    color: rgba(255, 255, 255, .42);
+    font-size: clamp(1.5rem, 3.8vw, 2.8rem);
+    line-height: 1.4;
+    color: rgba(255, 255, 255, .38);
     text-shadow: 0 2px 18px rgba(0, 0, 0, .7);
     cursor: pointer;
     transition: color .4s, font-size .4s, text-shadow .4s;
@@ -63,11 +62,25 @@
   .line:hover { color: rgba(255, 255, 255, .7); }
   .line.active {
     color: #fff;
-    font-size: clamp(1.7rem, 4.4vw, 3.3rem);
+    font-size: clamp(1.85rem, 4.6vw, 3.4rem);
     text-shadow: 0 0 26px rgba(255, 190, 90, .35), 0 2px 18px rgba(0, 0, 0, .85);
   }
-  .header {
-    padding: 1.1em 1em .5em;
+  /* per-line progress: fills while the line is being sung */
+  .line::after {
+    content: "";
+    position: absolute; left: 50%; bottom: .18em;
+    width: min(9em, 40%); height: 3px;
+    transform: translateX(-50%) scaleX(var(--p, 0));
+    transform-origin: left center;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #ffb45e, #ffd68c);
+    opacity: 0;
+    transition: opacity .4s;
+  }
+  .line.active::after { opacity: .9; }
+
+  .title {
+    padding: 1.2em 1em .6em;
     text-align: center;
     font-weight: 700;
     font-size: clamp(.85rem, 1.5vw, 1.1rem);
@@ -75,10 +88,9 @@
     text-indent: .4em;
     color: rgba(255, 214, 140, .55);
     text-shadow: 0 2px 12px rgba(0, 0, 0, .7);
-    cursor: pointer;
-    transition: color .4s;
+    transition: opacity 1.2s;
   }
-  .header.active { color: #ffd68c; }
+  .title.gone { opacity: 0; }
 
   /* ── controls ────────────────────────────────────────────── */
   #bar {
@@ -140,7 +152,7 @@
   [hidden] { display: none !important; }
 
   @media (prefers-reduced-motion: reduce) {
-    #track, .line, .header { transition: none; }
+    .line, .title { transition: none; }
   }
   @media (max-width: 560px) {
     #time { display: none; }
@@ -150,7 +162,10 @@
 </head>
 <body>
 
-<video id="song" src="male-solo.webm" loop preload="auto" hidden></video>
+<!-- happy.webm is audio-only; kept off-screen but rendered so
+     playback is never throttled or paused by display:none -->
+<video id="song" src="happy.webm" loop preload="auto" playsinline
+       aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;"></video>
 
 <div id="fade"></div>
 
@@ -173,93 +188,82 @@
 <script>
 "use strict";
 
-// 曲詞4.txt — h: section header, l: lyric line, t: line start (s) from lyrics.txt
+// 歌詞逐句取自 曲詞8.txt；時間軸取自 timelyric.txt，
+// 同一時間段內的多句按字數比例拆分
 const LYRICS = [
-  { h: "[Verse 1]" },
-  { l: "人生七十，轉眼空;", t: 13.5 },
-  { l: "忙了一世，為何忙?", t: 16.5 },
-  { l: "燭光一夜，聖誕不留痕;", t: 20.0 },
-  { l: "世界真為我存在？", t: 27.0 },
-  { l: "一代養育，一代恩;", t: 30.5 },
-  { l: "始祖跪巧遇，謝恩？", t: 34.0 },
-  { h: "[Chorus]" },
-  { l: "聖誕意義，又如何?", t: 40.0 },
-  { l: "是神遠遠，想著我？", t: 43.5 },
-  { l: "還是已在，叩心門？", t: 47.5 },
-  { l: "想告訴我，為什麼,", t: 50.5 },
-  { l: "為什麼而活,", t: 53.5 },
-  { l: "為什麼而愛,", t: 57.0 },
-  { l: "為什麼有意義,", t: 60.0 },
-  { l: "讓我不再空忙", t: 63.5 },
-  { h: "[Verse 2]" },
-  { l: "神若遙不可及，也罷,", t: 68.5 },
-  { l: "道成肉身，兩千年", t: 72.0 },
-  { l: "馬槽十架，淚與血,", t: 75.0 },
-  { l: "我還能糊塗，到幾時?", t: 78.5 },
-  { l: "年年節日，年年茫,", t: 82.0 },
-  { l: "蒼天有眼？末世問,", t: 85.0 },
-  { l: "上面要的，我有嗎？", t: 88.5 },
-  { h: "[Chorus]" },
-  { l: "聖誕意義，又如何?", t: 95.0 },
-  { l: "是神遠遠，想著我？", t: 98.5 },
-  { l: "還是已在，叩心門？", t: 102.0 },
-  { l: "想告訴我，為什麼,", t: 105.0 },
-  { l: "為什麼而活,", t: 108.5 },
-  { l: "為什麼而愛,", t: 112.0 },
-  { l: "為什麼有意義,", t: 115.5 },
-  { l: "讓我不再空忙", t: 119.0 },
+  { t: "為什麼-聖誕" },
+  { l: "人生七十，轉眼空；",   s: 10.0,  e: 12.3 },
+  { l: "忙了一世，何為終？",   s: 14.7,  e: 17.0 },
+  { l: "聖誕燭光，不留痕；",   s: 18.7,  e: 22.5 },
+  { l: "世界真為我獨存？",     s: 22.5,  e: 26.2 },
+  { l: "一代養育，一代恩；",   s: 28.2,  e: 30.6 },
+  { l: "始祖又向誰，謝恩？",   s: 30.6,  e: 33.0 },
+  { l: "聖誕如何定義？",       s: 34.9,  e: 36.8 },
+  { l: "遠在天邊，人怨天？",   s: 36.8,  e: 39.0 },
+  { l: "還是已在，叩心門？",   s: 39.4,  e: 42.1 },
+  { l: "想告訴我，為什麼：",   s: 42.1,  e: 44.8 },
+  { l: "為什麼而活，",         s: 44.8,  e: 46.7 },
+  { l: "為什麼而愛，",         s: 46.7,  e: 48.6 },
+  { l: "為什麼有意義，",       s: 48.6,  e: 50.9 },
+  { l: "讓我不再空忙？",       s: 50.9,  e: 52.4 },
+  { l: "神若遙不可及，也罷；", s: 54.6,  e: 57.4 },
+  { l: "道成肉身，兩千年；",   s: 59.4,  e: 61.8 },
+  { l: "馬槽十架，血與淚；",   s: 63.5,  e: 66.7 },
+  { l: "我還能糊塗，到幾時？", s: 68.6,  e: 71.0 },
+  { l: "年年過節，人茫茫；",   s: 73.0,  e: 75.4 },
+  { l: "蒼天有眼？末世望？",   s: 75.4,  e: 77.8 },
+  { l: "上面要的，我有嗎？",   s: 79.0,  e: 83.2 },
+  { l: "聖誕如何定義？",       s: 84.3,  e: 86.2 },
+  { l: "遠在天邊，人怨天？",   s: 86.2,  e: 88.5 },
+  { l: "還是已在，叩心門？",   s: 88.8,  e: 91.3 },
+  { l: "想告訴我，為什麼：",   s: 91.3,  e: 93.8 },
+  { l: "為什麼而活，",         s: 93.8,  e: 95.6 },
+  { l: "為什麼而愛，",         s: 95.6,  e: 97.4 },
+  { l: "為什麼有意義，",       s: 97.4,  e: 99.6 },
+  { l: "讓我不再空忙。",       s: 100.2, e: 105.5 },
 ];
 
-// indices of lyric lines (headers carry no timing)
-const LINE_IDX = LYRICS.reduce((a, it, i) => ("l" in it ? (a.push(i), a) : a), []);
-const STARTS = LINE_IDX.map(i => LYRICS[i].t);
-// section each line belongs to, for header highlighting
-const SECTION_OF_LINE = (() => {
-  const map = {};
-  let section = -1;
-  LINE_IDX.forEach((li, k) => {
-    if (LYRICS[li - 1] && "h" in LYRICS[li - 1]) section = li - 1;
-    map[k] = section;
-  });
-  return map;
-})();
+const LINES = LYRICS.filter(it => "l" in it);
+const STARTS = LINES.map(it => it.s);
 
-const video     = document.getElementById("song");
-const fadeEl    = document.getElementById("fade");
-const track     = document.getElementById("track");
-const viewport  = document.getElementById("viewport");
-const playBtn   = document.getElementById("playBtn");
-const muteBtn   = document.getElementById("muteBtn");
-const restartBtn= document.getElementById("restartBtn");
-const seek      = document.getElementById("seek");
-const timeEl    = document.getElementById("time");
-const soundBtn  = document.getElementById("soundBtn");
-const overlay   = document.getElementById("overlay");
-const overlayBtn= document.getElementById("overlayBtn");
+const video      = document.getElementById("song");
+const fadeEl     = document.getElementById("fade");
+const track      = document.getElementById("track");
+const viewport   = document.getElementById("viewport");
+const playBtn    = document.getElementById("playBtn");
+const muteBtn    = document.getElementById("muteBtn");
+const restartBtn = document.getElementById("restartBtn");
+const seek       = document.getElementById("seek");
+const timeEl     = document.getElementById("time");
+const soundBtn   = document.getElementById("soundBtn");
+const overlay    = document.getElementById("overlay");
+const overlayBtn = document.getElementById("overlayBtn");
 
 // ── build lyric track ────────────────────────────────────────
-const items = LYRICS.map((item, i) => {
+let titleEl = null;
+const items = LYRICS.map((item) => {
   const el = document.createElement("div");
-  const isHeader = "h" in item;
-  el.className = isHeader ? "header" : "line";
-  el.textContent = isHeader ? item.h : item.l;
-  el.addEventListener("click", () => {
-    if (!isHeader) video.currentTime = item.t;
-    else {
-      // jump to the first line of the section
-      for (let j = i + 1; j < LYRICS.length; j++) {
-        if ("l" in LYRICS[j]) { video.currentTime = LYRICS[j].t; break; }
-      }
-    }
-  });
+  if (!("l" in item)) {
+    el.className = "title";
+    el.textContent = item.t;
+    titleEl = el;
+  } else {
+    el.className = "line";
+    el.textContent = item.l;
+    el.addEventListener("click", () => { video.currentTime = item.s; });
+  }
   track.appendChild(el);
-  return { el };
+  return el;
 });
+const lineEls = items.filter(el => el.classList.contains("line"));
 
 let duration = 0;
-let activeLine = -1;   // index into LINE_IDX
-let activeSection = -1;
+let activeLine = -1;      // index into LINES
+let scrollY = 0;          // current track offset (px)
 let prevTime = 0;
+let seeking = false;
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function fmt(s) {
   if (!isFinite(s)) return "0:00";
@@ -273,55 +277,77 @@ function lineAt(t) {
   return k;
 }
 
-// black-veil opacity over playback time (fractions of the song length):
-// fully dark until 62%, brightening to full by the last lyric (90%),
-// holding bright through the outro, then back to black at the loop point
+// black veil over playback time: starts fully black and fades in
+// across the intro (done just before the first lyric), stays clear
+// through the song, then returns to black across the loop point
+// for a seamless restart
 function fadeOpacity(t) {
   if (!duration) return 1;
   const D = duration;
-  const b0 = 0.62 * D, b1 = 0.90 * D, d0 = 0.94 * D;
+  const i0 = 0.5, i1 = Math.max(2, LINES[0].s - 1.5);   // intro fade-in window
+  const f0 = 0.96 * D, f1 = 0.995 * D;
   const smooth = (x) => x * x * (3 - 2 * x);
-  if (t <= b0) return 1;
-  if (t <= b1) return 1 - smooth((t - b0) / (b1 - b0));
-  if (t <= d0) return 0;
-  return smooth(Math.min(1, (t - d0) / (D - d0)));
+  if (t < i1) return 1 - smooth(Math.min(1, Math.max(0, (t - i0) / (i1 - i0))));
+  if (t <= f0) return 0;
+  return smooth(Math.min(1, (t - f0) / (f1 - f0)));
 }
 
 function setActive(k) {
   if (k === activeLine) return;
-  if (activeLine >= 0) items[LINE_IDX[activeLine]].el.classList.remove("active");
+  if (activeLine >= 0) lineEls[activeLine].classList.remove("active");
   activeLine = k;
-  if (k < 0) {
-    // intro / outro: no active line, drop the section highlight too
-    if (activeSection >= 0) items[activeSection].el.classList.remove("active");
-    activeSection = -1;
-    track.style.transform = "translateY(0px)";
-    return;
-  }
-  const li = LINE_IDX[k];
-  items[li].el.classList.add("active");
-  const sec = SECTION_OF_LINE[k];
-  if (sec >= 0 && sec !== activeSection) {
-    if (activeSection >= 0) items[activeSection].el.classList.remove("active");
-    activeSection = sec;
-    items[sec].el.classList.add("active");
-  }
-  // center the active line in the viewport
-  const y = viewport.clientHeight / 2 - (items[li].el.offsetTop + items[li].el.offsetHeight / 2);
-  track.style.transform = "translateY(" + y + "px)";
+  if (k >= 0) lineEls[k].classList.add("active");
 }
 
-function tick() {
+// smooth exponential follow toward the centered active line
+function updateScroll(dt) {
+  if (!duration) return;
+  const k = activeLine;
+  let target = 0;
+  if (k >= 0) {
+    const el = lineEls[k];
+    target = viewport.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2);
+  }
+  if (reducedMotion) { scrollY = target; }
+  else {
+    const a = 1 - Math.exp(-dt * 6);
+    scrollY += (target - scrollY) * a;
+  }
+  track.style.transform = "translateY(" + scrollY.toFixed(2) + "px)";
+}
+
+let lastTs = 0;
+function tick(ts) {
+  const dt = lastTs ? Math.min(.1, (ts - lastTs) / 1000) : 0;
+  lastTs = ts;
   const t = video.currentTime;
+
   fadeEl.style.opacity = fadeOpacity(t);
+
   if (duration) {
-    // loop wrap: snap without animation so the scroll doesn't rewind visibly
+    // loop wrap: snap the track so the scroll doesn't rewind visibly
     const wrapped = t < prevTime;
-    if (wrapped) track.classList.add("nosnap");
     setActive(lineAt(t));
-    if (wrapped) requestAnimationFrame(() => track.classList.remove("nosnap"));
-    seek.value = Math.round((t / duration) * 1000);
+    if (wrapped) {
+      const k = activeLine;
+      scrollY = k >= 0
+        ? viewport.clientHeight / 2 - (lineEls[k].offsetTop + lineEls[k].offsetHeight / 2)
+        : 0;
+    }
+    updateScroll(dt);
+
+    // per-line progress fill (drives the ::after bar via --p)
+    if (activeLine >= 0) {
+      const it = LINES[activeLine];
+      const p = Math.min(1, Math.max(0, (t - it.s) / Math.max(.001, it.e - it.s)));
+      lineEls[activeLine].style.setProperty("--p", p.toFixed(3));
+    }
+
+    if (!seeking) seek.value = Math.round((t / duration) * 1000);
     timeEl.textContent = fmt(t) + " / " + fmt(duration);
+
+    // fade the title away once the song is under way
+    if (titleEl && t > 6) titleEl.classList.add("gone");
   }
   prevTime = t;
   requestAnimationFrame(tick);
@@ -353,6 +379,9 @@ muteBtn.addEventListener("click", () => {
   if (!video.muted) soundBtn.hidden = true;
 });
 restartBtn.addEventListener("click", () => { video.currentTime = 0; });
+
+seek.addEventListener("pointerdown", () => { seeking = true; });
+seek.addEventListener("pointerup",   () => { seeking = false; });
 seek.addEventListener("input", () => {
   if (duration) video.currentTime = (seek.value / 1000) * duration;
 });
@@ -385,7 +414,6 @@ video.play().catch(() => {
 });
 
 // the webm may not be ready when play() is first called: retry once
-// the media is decoded
 video.addEventListener("loadeddata", () => {
   if (video.paused) video.play().catch(() => {});
 });
